@@ -14,6 +14,8 @@
 #                   nie sięga partycji FFat, więc lista stacji i pliki zostają
 #   firmware.json   wersja, wersja mechanizmu OTA (z radio/ota.h), rozmiary i sumy SHA-256
 #   versions.tsv    lista wersji dla radia: ta i kilka poprzednich z OTA (tools/release_index.py)
+#   numbers-*.bin   paczki nagrań liczebników innych języków (wariant B), do pobrania na FFat
+#   numbers.tsv     lista języków zapowiedzi do pobrania (tools/numbers_index.py)
 #   SHA256SUMS
 name: Wydanie radia
 
@@ -112,8 +114,17 @@ jobs:
         run: |
           python3 tools/release_index.py --repo "$GITHUB_REPOSITORY" --tag "$TAG" \
             --manifest dist/firmware.json --out dist/versions.tsv
+
+      # Paczki nagrań innych języków (zakomitowane w firmware/numbers/, bo CI nie ma modelu Pipera).
+      - name: Lista języków zapowiedzi
+        run: |
+          if ls firmware/numbers/numbers-*.bin >/dev/null 2>&1; then
+            cp firmware/numbers/numbers-*.bin dist/
+          fi
+          python3 tools/numbers_index.py --repo "$GITHUB_REPOSITORY" --tag "$TAG" \
+            --dir firmware/numbers --out dist/numbers.tsv
           cd dist
-          sha256sum radio-app.bin radio-full.bin firmware.json versions.tsv > SHA256SUMS
+          sha256sum * > SHA256SUMS
           ls -l
 
       - uses: actions/upload-artifact@v4
