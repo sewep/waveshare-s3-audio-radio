@@ -24,7 +24,13 @@ count×{len (u32), ms (u16)}, dalej count klipów MP3 po kolei (bez ID3, z wyzer
 import argparse
 import io
 import struct
+import sys
 import zlib
+
+try:  # polskie znaki w komunikatach działają też na konsoli Windows (cp1252)
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
 
 import numpy as np
 import soundfile as sf
