@@ -245,6 +245,7 @@ String streamTitle;
 String icyName, icyDescription, icyGenre, icyUrl, streamHost;
 String playingName;          // nazwa wybranej stacji dla historii tytułów
 bool uploadResult = false;   // wynik ostatniego wgrania pliku Halloween
+bool uploadBlocked = false;  // wgranie z obcej strony (CSRF) — pomijamy zapis
 uint32_t historySeq = 0;     // rośnie z każdym nowym tytułem; strona wie, kiedy pobrać listę
 
 // Liczby o strumieniu do zakładki Stan; zadanie audio odświeża je co sekundę (tylko ono
@@ -1119,6 +1120,44 @@ void sendError(const char* msg) {
   server.send(400, "application/json", String("{\"error\":\"") + msg + "\"}");
 }
 
+// ---------- ochrona przed żądaniami z obcych stron ----------
+// Radio nie ma uwierzytelniania (zaufana sieć domowa), ale bez tej ochrony dowolna strona WWW,
+// którą ofiara otworzy będąc w tej samej sieci, mogłaby słać POST na adres radia (CSRF) i np.
+// podmienić dane Wi-Fi. Atak DNS-rebinding dochodzi z publicznej domeny wskazanej na adres radia.
+
+// Host wolno obsłużyć, gdy to adres IP, nazwa jednoczłonowa (publiczna domena ma kropkę) albo
+// sufiks sieci lokalnej. Obca domena (np. atak.example) jest odrzucana.
+bool allowedHost(String h) {
+  if (h.isEmpty()) return true;  // brak nagłówka Host: nie przeglądarka
+  int colon = h.indexOf(':');
+  if (colon >= 0) h = h.substring(0, colon);  // bez portu
+  if (h.isEmpty()) return true;
+  IPAddress ip;
+  if (ip.fromString(h)) return true;  // 192.168.x.x, 192.168.4.1
+  h.toLowerCase();
+  if (h.indexOf('.') < 0) return true;  // jednoczłonowa: radio, kuchnia…
+  return h.endsWith(".local") || h.endsWith(".home") || h.endsWith(".lan");
+}
+
+// Prawda = żądanie wolno wykonać. Tylko dla metod zmieniających stan (POST).
+bool requestIsSafe() {
+  String host = server.hostHeader();
+  if (!allowedHost(host)) return false;  // obca domena wskazana na adres radia (DNS-rebinding)
+  String origin = server.header("Origin");
+  if (origin.isEmpty()) return true;  // POST bez Origin: nie przeglądarka (curl, skrypt)
+  int sep = origin.indexOf("://");
+  String oHost = sep >= 0 ? origin.substring(sep + 3) : origin;
+  return oHost.equalsIgnoreCase(host);  // strona z tego samego hosta co radio
+}
+
+bool blockCrossSite(WebServer& s, Middleware::Callback next) {
+  if (s.method() == HTTP_POST && !requestIsSafe()) {
+    s.send(403, "application/json", "{\"error\":\"blocked cross-site request\"}");
+    return true;  // obsłużone, nie wołaj handlera
+  }
+  return next();
+}
+
 String ledJson() {
   char color[8];
   snprintf(color, sizeof(color), "#%06lx", (unsigned long)leds::color());
@@ -1225,10 +1264,16 @@ void handleAddStation() {
   String url = server.arg("url");
   name.trim();
   url.trim();
-  if (name.isEmpty() || !(url.startsWith("http://") || url.startsWith("https://")))
+  // Tabulator i nowa linia rozdzielają pola i wiersze w stations.tsv. W adresie są niedozwolone
+  // (poprawny URL ich nie ma), a z nazwy zamieniamy je na spację — inaczej wpis rozbiłby plik
+  // listy albo wstrzyknął dodatkowy wiersz (jak validText() w wifinet.cpp dla sieci).
+  if (name.isEmpty() || !(url.startsWith("http://") || url.startsWith("https://")) ||
+      url.indexOf('\t') >= 0 || url.indexOf('\n') >= 0 || url.indexOf('\r') >= 0)
     return sendError("enter a name and an http/https address");
   if (stations.size() >= MAX_STATIONS) return sendError("the station list is full");
-  name.replace("\t", " ");
+  name.replace('\t', ' ');
+  name.replace('\r', ' ');
+  name.replace('\n', ' ');
   stations.push_back({name, url});
   saveStations();
   sendOk();
@@ -1347,14 +1392,25 @@ void handleScareUpload() {
   switch (up.status) {
     case UPLOAD_FILE_START:
       uploadResult = false;
+      // Ciało formularza trafia tu już przy parsowaniu, przed middleware, więc sprawdzamy sami:
+      // żądanie z obcej strony nie może podmienić pliku dźwięku (odpowie 403 z blockCrossSite).
+      uploadBlocked = !requestIsSafe();
+      if (uploadBlocked) break;
       scare::uploadStart();
       break;
-    case UPLOAD_FILE_WRITE: scare::uploadWrite(up.buf, up.currentSize); break;
+    case UPLOAD_FILE_WRITE:
+      if (uploadBlocked) break;
+      scare::uploadWrite(up.buf, up.currentSize);
+      break;
     case UPLOAD_FILE_END:
+      if (uploadBlocked) break;
       uploadResult = scare::uploadFinish();
       Serial.printf("Plik Halloween wgrany: %s\n", uploadResult ? "tak" : scare::lastError().c_str());
       break;
-    case UPLOAD_FILE_ABORTED: scare::uploadAbort(); break;
+    case UPLOAD_FILE_ABORTED:
+      if (uploadBlocked) break;
+      scare::uploadAbort();
+      break;
     default: break;
   }
 }
@@ -1600,6 +1656,9 @@ bool addDateHeader(WebServer& s, Middleware::Callback next) {
 }
 
 void setupRoutes() {
+  const char* collect[] = {"Origin"};  // Host serwer trzyma sam; Origin trzeba zebrać jawnie
+  server.collectHeaders(collect, 1);
+  server.addMiddleware(blockCrossSite);  // odrzuca POST z obcej strony, zanim zmieni stan radia
   server.addMiddleware(addDateHeader);  // przed każdą odpowiedzią, też dla nieznanych adresów
   server.on("/favicon.svg", HTTP_GET, sendFavicon);
   server.on("/favicon.ico", HTTP_GET, sendFavicon);
