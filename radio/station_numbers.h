@@ -13702,5 +13702,6 @@ static const NumberClip STATION_NUMBER_CLIPS[] = {
 };
 
 constexpr int STATION_NUMBER_COUNT = 40;
+constexpr const char* STATION_NUMBER_LANG = "pl";
 constexpr const char* STATION_NUMBER_EXT = ".mp3";
 constexpr uint32_t STATION_NUMBER_CLIPS_CRC = 0x6ae19caa;

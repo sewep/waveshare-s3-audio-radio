@@ -315,7 +315,11 @@ if(DICT)document.documentElement.classList.add('i18n');
   <div class="card">
     <h2 data-i="st.ann">Number announcement</h2>
     <label class="row"><input type="checkbox" id="announce"> <span data-i="st.ann.on">Say the station number at start-up and when the station changes</span></label>
-    <p class="muted" data-i="st.ann.info">The numbers are spoken in Polish. Recordings of 1 to 40 are stored in the radio and work without internet; stations from no. 41 on (the list holds 99) play without an announcement.</p>
+    <label class="row"><span data-i="st.ann.lang">Announcement language</span> <select id="annLang"></select></label>
+    <div class="row"><button id="annFind" data-i="st.ann.find">Find more languages</button></div>
+    <p class="muted" id="annMsg"></p>
+    <div class="bar buf" id="annBar" hidden><i></i></div>
+    <p class="muted" data-i="st.ann.info">Numbers 1 to 40 are spoken; one language is built into the radio and works without internet, other languages are downloaded from the project's releases on GitHub (the radio goes quiet for a moment). Stations from no. 41 on (the list holds 99) play without an announcement.</p>
   </div>
   <div class="card">
     <form id="find">
@@ -1001,6 +1005,36 @@ $('otaCheck').onclick=async()=>{
   otaStatus();
 };
 
+// ---------- język zapowiedzi numerów ----------
+let numTimer=0;
+function langName(c){const m=LANGS.find(x=>x[0]===c);return m?m[1]:c}
+async function numStatus(){
+  let o;try{o=await (await fetch('/api/numbers',{cache:'no-store'})).json()}catch(e){return}
+  renderNum(o);clearTimeout(numTimer);
+  if(o.state==='checking'||o.state==='downloading')numTimer=setTimeout(numStatus,700);
+}
+function renderNum(o){
+  const busy=o.state==='checking'||o.state==='downloading';
+  const sel=$('annLang');sel.innerHTML='';
+  o.langs.forEach(l=>sel.add(new Option(langName(l.code)+(l.present?'':' · '+T('st.ann.dl','download')),l.code,false,l.code===o.active)));
+  sel.disabled=busy;$('annFind').disabled=busy;
+  $('annBar').hidden=!(o.state==='downloading'&&o.size);
+  if(o.state==='downloading'&&o.size)$('annBar').firstChild.style.clipPath=`inset(0 ${(100-100*o.done/o.size).toFixed(1)}% 0 0)`;
+  $('annMsg').textContent=o.state==='checking'?T('st.ann.checking','Checking the language list…')
+    :o.state==='downloading'?T('st.ann.dling','Downloading {l}: {done} of {size}.',{l:langName(o.lang),done:kb(o.done),size:kb(o.size)})
+    :o.state==='error'?failMsg('err.failed','Failed: {err}',o.error):'';
+}
+$('annLang').onchange=async e=>{
+  const r=await (await post('/api/numbers/lang',{code:e.target.value})).json();
+  if(r.error)alert(failMsg('err.cant','Cannot do that: {err}',r.error));
+  numStatus();
+};
+$('annFind').onclick=async()=>{
+  const r=await (await post('/api/numbers/check')).json();
+  if(r.error)alert(failMsg('err.cant','Cannot do that: {err}',r.error));
+  numStatus();
+};
+
 // ---------- Wi-Fi ----------
 
 async function wifiInfo(){try{wifi=await (await fetch('/api/wifi',{cache:'no-store'})).json();renderWifi()}catch(e){}}
@@ -1323,6 +1357,6 @@ showTab();  // dopiero teraz: showTab woła funkcje zdefiniowane wyżej (diag, r
 await wifiInfo();
 apMode=!!wifi.ap;
 if(apMode){document.body.classList.add('ap');showTab();renderHero();scan()}
-else{load().then(status);setInterval(status,3000);setInterval(diag,2000);levels();otaStatus()}
+else{load().then(status);setInterval(status,3000);setInterval(diag,2000);levels();otaStatus();numStatus()}
 })();
 </script></body></html>)HTML";

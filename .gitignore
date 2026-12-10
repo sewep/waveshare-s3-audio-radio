@@ -1,5 +1,7 @@
 # Obrazy flasha — duże i mogą zawierać dane Wi-Fi z NVS
 *.bin
+# ...ale paczki nagrań liczebników (wariant B) muszą trafić do repo (CI nie ma modelu Pipera)
+!firmware/numbers/*.bin
 
 # Stan eFuse — zawiera MAC i unikalny identyfikator płytki
 backup/efuse-summary.txt

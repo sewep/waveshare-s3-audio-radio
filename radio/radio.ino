@@ -42,11 +42,11 @@
 #include "decoder_task.h"
 #include "leds.h"
 #include "mics.h"
+#include "numbers.h"
 #include "ota.h"
 #include "wifinet.h"
 #include "scare.h"
 #include "timezone.h"
-#include "station_numbers.h"
 #include "version.h"
 #include "web_page.h"
 
@@ -63,7 +63,7 @@ static const uint32_t LEVELS_AWAKE_MS = 5000;  // pomiar wyjścia trwa, póki st
 static const uint32_t LEVELS_STALE_MS = 500;
 static const uint32_t KEY_POLL_MS = 20;
 static const uint32_t BATTERY_POLL_MS = 10000;
-static const size_t MAX_STATIONS = 99;  // zapowiedź numeru tylko do STATION_NUMBER_COUNT
+static const size_t MAX_STATIONS = 99;  // zapowiedź numeru tylko do numbers::count()
 static const char* STATIONS_FILE = "/stations.tsv";
 static const char* STATIONS_TMP_FILE = "/stations.tmp";
 static const uint32_t DOUBLE_CLICK_MS = 350;
@@ -212,7 +212,6 @@ std::vector<HistoryItem> history;  // najstarszy pierwszy; chroni titleLock
 
 bool announceEnabled = true;  // wypowiadanie numeru stacji
 bool fsReady = false;         // partycja FFat zamontowana
-bool numbersReady = false;    // nagrania liczebników są na FFat
 
 // Flagi wspólne dla loop() i zadania audio.
 volatile bool announcing = false;     // trwa zapowiedź numeru
@@ -223,7 +222,7 @@ volatile uint32_t slowStreamMs = 0;   // ostatnie „slow stream” z biblioteki
 uint32_t loadingStartMs = 0;
 volatile bool audioRunning = false;   // biblioteka coś odtwarza
 volatile bool audioBusy = false;      // zadanie audio wykonuje polecenie (np. łączy się ze stacją)
-char announceFile[16] = "";           // nazwa pliku bieżącej zapowiedzi, np. "3.mp3"
+char announceFile[24] = "";           // ścieżka bieżącej zapowiedzi, np. "/n/en/3.mp3"
 volatile uint32_t announceStartMs = 0;  // kiedy zadanie audio otworzyło plik zapowiedzi
 volatile bool announceReady = false;    // biblioteka zaczęła dekodować zapowiedź
 bool announceRetried = false;
@@ -393,39 +392,6 @@ void applyLedMode(leds::Mode m) {
 
 // ---------- odtwarzanie ----------
 
-// Nagrania liczebników trafiają na FFat tylko wtedy, gdy zmieniła się ich wersja (CRC).
-void prepareNumberClips() {
-  if (!fsReady) {
-    Serial.println("FFat niedostępny – bez zapowiedzi numerów");
-    return;
-  }
-  char crc[12];
-  snprintf(crc, sizeof(crc), "%08lx", (unsigned long)STATION_NUMBER_CLIPS_CRC);
-  File f = FFat.open("/n/crc", "r");
-  bool upToDate = f && f.readString() == crc;
-  if (f) f.close();
-  if (!upToDate) {
-    Serial.println("Zapisuję nagrania numerów stacji na FFat");
-    FFat.mkdir("/n");
-    for (int i = 0; i < STATION_NUMBER_COUNT; i++) {
-      char path[16];
-      snprintf(path, sizeof(path), "/n/%d.ogg", i + 1);  // nagrania z wcześniejszej wersji
-      if (FFat.exists(path)) FFat.remove(path);
-      snprintf(path, sizeof(path), "/n/%d%s", i + 1, STATION_NUMBER_EXT);
-      File out = FFat.open(path, "w");
-      if (!out || out.write(STATION_NUMBER_CLIPS[i].data, STATION_NUMBER_CLIPS[i].len) != STATION_NUMBER_CLIPS[i].len) {
-        Serial.printf("Błąd zapisu %s\n", path);
-        return;
-      }
-      out.close();
-    }
-    File marker = FFat.open("/n/crc", "w");
-    marker.print(crc);
-    marker.close();
-  }
-  numbersReady = true;
-}
-
 // ---------- zadanie audio ----------
 // Łączenie ze stacją (DNS, SSL) trwa nawet kilka sekund. Robi to osobne zadanie, żeby strona
 // i przyciski w loop() nie czekały. loop() wysyła polecenia przez kolejkę (AudioMsg); wszystkie
@@ -582,9 +548,7 @@ void connectStream() {
 void sendAnnounce() {
   announceStartMs = 0;
   announceReady = false;
-  char path[20];
-  snprintf(path, sizeof(path), "/n/%s", announceFile);
-  sendAudio(AudioCmd::PlayFile, path, 0);
+  sendAudio(AudioCmd::PlayFile, announceFile, 0);
 }
 
 // announce = false przy ponownym łączeniu po zerwaniu strumienia.
@@ -598,9 +562,9 @@ void startStation(int index, bool announce) {
   streamPending = false;
   setTitle("");
   setStreamInfo(playingName, stations[index].name.c_str());
-  announcing = announce && announceEnabled && numbersReady && index < STATION_NUMBER_COUNT;
+  announcing = announce && announceEnabled && numbers::ready() && index < numbers::count();
   if (announcing) {
-    snprintf(announceFile, sizeof(announceFile), "%d%s", index + 1, STATION_NUMBER_EXT);
+    numbers::clipPath(index, announceFile, sizeof(announceFile));
     announceRetried = false;
     sendAnnounce();
   } else {
@@ -647,7 +611,7 @@ bool pauseForOta() {
 }
 
 void resumeAfterOta() {
-  if (!otaPaused || ota::busy()) return;
+  if (!otaPaused || ota::busy() || numbers::busy()) return;
   otaPaused = false;
   if (!playing) startStation(currentStation, false);
 }
@@ -672,7 +636,10 @@ void audioInfo(Audio::msg_t m) {
   if (announcing && m.e == Audio::evt_info && m.msg && strcmp(m.msg, "stream ready") == 0) announceReady = true;
   // Koniec właśnie tej zapowiedzi (nie poprzedniej, przerwanej szybką zmianą stacji).
   if (m.e == Audio::evt_eof && m.msg && strstr(m.msg, scare::FILE_PATH + 1)) scareEof = true;
-  if (m.e == Audio::evt_eof && announcing && m.msg && strstr(m.msg, announceFile)) {
+  // Koniec zapowiedzi: dopasowanie po nazwie pliku (biblioteka w komunikacie bywa bez pełnej ścieżki).
+  const char* annBase = strrchr(announceFile, '/');
+  annBase = annBase ? annBase + 1 : announceFile;
+  if (m.e == Audio::evt_eof && announcing && m.msg && *annBase && strstr(m.msg, annBase)) {
     announcing = false;
     streamPending = true;  // połączenie zleca loop()
   }
@@ -712,8 +679,8 @@ void audioInfo(Audio::msg_t m) {
 void keepStreamAlive() {
   // eof przychodzi, gdy plik jest zdekodowany, a nie odtworzony; połączenie ze stacją czyści
   // bufor wyjściowy, więc czekamy, aż zapowiedź naprawdę wybrzmi.
-  if (streamPending && announceStartMs && currentStation < STATION_NUMBER_COUNT &&
-      millis() - announceStartMs < STATION_NUMBER_CLIPS[currentStation].ms + 150)
+  if (streamPending && announceStartMs && currentStation < numbers::count() &&
+      millis() - announceStartMs < numbers::clipMs(currentStation) + 150)
     return;
   if (streamPending) {
     streamPending = false;
@@ -1641,6 +1608,20 @@ void handleOtaInstall() {
   sendOk();
 }
 
+void handleNumbersCheck() {
+  bool waitAudio = pauseForOta();  // drugie TLS nie mieści się obok strumienia
+  if (!numbers::startCheck(waitAudio)) return sendError("a check or download is already running");
+  sendOk();
+}
+
+void handleNumbersLang() {
+  String code = server.arg("code"), err;
+  // Język już na FFat (w tym wkompilowany) → przełączenie bez pauzy; brak → pobranie z pauzą audio.
+  bool waitAudio = numbers::isPresent(code) ? false : pauseForOta();
+  if (!numbers::setLang(code, waitAudio, err)) return sendError(err.c_str());
+  sendOk();
+}
+
 // Nagłówek Date (RFC 9110, IMF-fixdate w GMT), gdy radio zna już czas z NTP; bez czasu go nie ma,
 // bo RFC każe wtedy pominąć Date zamiast podawać zły.
 bool addDateHeader(WebServer& s, Middleware::Callback next) {
@@ -1717,6 +1698,9 @@ void setupRoutes() {
     server.on("/api/ota", HTTP_GET, [] { server.send(200, "application/json", ota::statusJson()); });
     server.on("/api/ota/check", HTTP_POST, handleOtaCheck);
     server.on("/api/ota/install", HTTP_POST, handleOtaInstall);
+    server.on("/api/numbers", HTTP_GET, [] { server.send(200, "application/json", numbers::statusJson()); });
+    server.on("/api/numbers/check", HTTP_POST, handleNumbersCheck);
+    server.on("/api/numbers/lang", HTTP_POST, handleNumbersLang);
     server.on("/api/hw", HTTP_POST, handleScare);
     server.on("/api/hw/download", HTTP_POST, handleScareDownload);
     server.on("/api/hw/upload", HTTP_POST, [] { sendScareResult(uploadResult); }, handleScareUpload);
@@ -2034,7 +2018,7 @@ void setup() {
   audio.setTone(tone3[0], tone3[1], tone3[2]);
   if (!board::begin()) Serial.println("Błąd inicjalizacji kodeka ES8311 – nie będzie dźwięku");
   if (!mics::begin()) Serial.println("Błąd inicjalizacji mikrofonów (ES7210 / I2S1)");
-  prepareNumberClips();
+  numbers::begin(fsReady);
   prepareBeep();
   scare::begin();
   if (scareCfg.on) {
