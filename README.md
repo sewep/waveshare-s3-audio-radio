@@ -19,7 +19,7 @@ Internet radio and other projects for the **[Waveshare ESP32-S3-AUDIO-Board](htt
 | [xiaozhi-esp32/](xiaozhi-esp32/) | Submodule: the [xiaozhi-esp32](https://github.com/78/xiaozhi-esp32) AI voice assistant (the factory firmware), pinned to v2.5.2 |
 | [scripts/build-xiaozhi.ps1](scripts/build-xiaozhi.ps1) | Builds xiaozhi with the Polish UI and voice prompts (or any other language) |
 | [backup/](backup/) | How to dump and restore the factory flash |
-| [tools/](tools/) | Generator for the spoken station numbers (offline Piper TTS) |
+| [tools/](tools/) | Generator for the spoken station numbers, per language (offline Piper TTS) |
 | [docs/projekty.md](docs/projekty.md) | Project log and ideas |
 
 ## Radio features
@@ -28,7 +28,7 @@ Internet radio and other projects for the **[Waveshare ESP32-S3-AUDIO-Board](htt
 - Station search in the [radio-browser.info](https://www.radio-browser.info/) directory (name, country, genre), with a preview in the browser and one-click adding
 - Web interface at `http://radio.local` in English or Polish (language menu under the globe icon in the header): playback, station list, alarm, lights, Wi-Fi, status and Halloween tabs
 - Editable device name (Wi-Fi tab) for running several radios on one network; it sets both the `.local` address and the name your router sees, so `http://radio` often works too
-- Spoken station number (1–40, in Polish) when switching, synthesized offline and built into the firmware
+- Spoken station number (1–40) when switching, synthesized offline. English is built into the firmware and works out of the box; other languages (Polish included) are downloaded on demand from the GitHub release and chosen in the Status tab — the choice applies to the whole device, separately from the web interface language
 - Alarm clock with NTP time, weekday schedule, LED sunrise, rising volume and a beep fallback when the stream fails
 - Sleep timer, tone control (bass / mid / treble), recently played titles
 - Clap twice to play or stop. The detector subtracts the speaker's own output, because the speaker sits on the same board as the microphones
@@ -65,6 +65,8 @@ Each [release](https://github.com/sewep/waveshare-s3-audio-radio/releases) has r
 | `radio-app.bin` | The app alone, for updates (OTA) |
 | `firmware.json` | Version, sizes and SHA-256 of both files |
 | `versions.tsv` | The versions the radio offers for updates: this release and a few earlier ones |
+| `numbers-<lang>.bin` | Spoken number recordings for one language, downloaded on demand to FFat |
+| `numbers.tsv` | The announcement languages the radio offers to download |
 
 ```bash
 python -m esptool --chip esp32s3 --port COM8 write-flash 0x0 radio-full.bin
@@ -107,6 +109,12 @@ English is built into [radio/web_page.h](radio/web_page.h); every other language
 3. Add the file to [radio/i18n.h](radio/i18n.h) and the language to `LANGS` at the top of `web_page.h`.
 4. `python tools/i18n.py` checks that every dictionary has all keys and matching placeholders (the release workflow runs it too).
 
+## Spoken number languages
+
+The radio speaks the station number in one language built into the firmware (English by default, so it works offline) and can download other languages on demand. Each language is a small pack (`numbers-<lang>.bin`, ~270 KB) published with the GitHub release; the **Number announcement** card in the Status tab lists the languages and fetches the chosen one to the FFat partition. Switching back to a language already stored is instant. The choice is per device and is independent of the web interface language.
+
+The recordings are generated offline with [Piper](https://github.com/rhasspy/piper), so GitHub Actions cannot build them — the packs are committed to [firmware/numbers/](firmware/numbers/) and the release workflow only publishes them and writes `numbers.tsv`. To add or rebuild a language, run `tools/gen_station_numbers.py` with a Piper voice model for that language; the full recipe is in [firmware/numbers/README.md](firmware/numbers/README.md).
+
 ## Before flashing anything
 
 Make a full copy of the factory flash first. The steps are in [backup/README.md](backup/README.md). The flash dump itself is not in this repository.
@@ -129,5 +137,5 @@ The code in this repository is licensed under [GPL-3.0](LICENSE), because the ra
 Third-party content:
 
 - Halloween sounds: CC0, from OpenGameArt (authors listed in [halloween/README.md](halloween/README.md))
-- Spoken station numbers in `radio/station_numbers.h`: generated with [Piper](https://github.com/rhasspy/piper) using the `pl_PL-gosia-medium` voice (trained on a CC0 dataset)
+- Spoken station numbers: generated offline with [Piper](https://github.com/rhasspy/piper) voice models from [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices). English (built into the firmware, in `radio/station_numbers.h`) uses `en_US-lessac-medium`; Polish (a downloadable pack in [firmware/numbers/](firmware/numbers/)) uses `pl_PL-gosia-medium` (trained on a CC0 dataset)
 - xiaozhi-esp32: MIT, included as a submodule
