@@ -149,6 +149,7 @@ CONFIG_BT_NIMBLE_MAX_CONNECTIONS=1
 # CONFIG_BT_NIMBLE_ROLE_OBSERVER is not set
 # CONFIG_BT_NIMBLE_50_FEATURE_SUPPORT is not set
 CONFIG_ESP_PROTOCOMM_SUPPORT_SECURITY_VERSION_1=y
+CONFIG_BT_CTRL_RUN_IN_FLASH_ONLY=y
 # The sketch's loop() with the web server runs on core 0, with Wi-Fi and the update checks; core 1
 # is left to the sound (the library's decoder is moved there by the sketch, see RADIO_IDF_BUILD)
 CONFIG_ARDUINO_RUN_CORE0=y

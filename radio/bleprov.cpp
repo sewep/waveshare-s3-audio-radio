@@ -7,6 +7,7 @@
 #include <protocomm_ble.h>
 #include <network_provisioning/scheme_ble.h>
 #include <esp_bt.h>
+#include <esp_heap_caps.h>
 #include <esp_wifi.h>
 
 #include "wifinet.h"
@@ -61,7 +62,10 @@ bool available() { return true; }
 void release() {
   // Bez tego RAM kontrolera Bluetooth (także obszar zarezerwowany dla jego kodu w ROM) zostaje
   // odłożony na zapas; tryb konfiguracji wybiera się tylko przy starcie, więc do restartu nie wróci.
-  esp_bt_mem_release(ESP_BT_MODE_BTDM);
+  size_t before = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+  esp_err_t err = esp_bt_mem_release(ESP_BT_MODE_BTDM);
+  Serial.printf("Bluetooth: pamięć oddana (%s), +%u B wewnętrznej\n", esp_err_to_name(err),
+                (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) - before));
 }
 
 void start(const String& name) {
