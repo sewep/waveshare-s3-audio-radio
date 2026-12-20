@@ -1407,6 +1407,6 @@ showTab();  // dopiero teraz: showTab woła funkcje zdefiniowane wyżej (diag, r
 await wifiInfo();
 apMode=!!wifi.ap;
 if(apMode){document.body.classList.add('ap');showTab();renderHero();scan()}
-else{load().then(status);setInterval(status,3000);setInterval(diag,2000);levels();otaStatus();numStatus()}
+else{post('/api/seen',{});load().then(status);setInterval(status,3000);setInterval(diag,2000);levels();otaStatus();numStatus()}
 })();
 </script></body></html>)HTML";

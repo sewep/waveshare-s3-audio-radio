@@ -2,6 +2,7 @@
 
 #if defined(RADIO_IDF_BUILD) && defined(CONFIG_BT_NIMBLE_ENABLED) && defined(CONFIG_NETWORK_PROV_NETWORK_TYPE_WIFI)
 
+#include <Preferences.h>
 #include <WiFi.h>
 #include <network_provisioning/manager.h>
 #include <protocomm_ble.h>
@@ -96,7 +97,8 @@ void start(const String& name) {
   Serial.printf("Bluetooth: konfiguracja Wi-Fi jako \"%s\" (aplikacja ESP BLE Provisioning)\n", service.c_str());
 }
 
-void tick() {
+bool tick() {
+  bool joinedNow = false;
   if (state == State::Joined && joinedMs == 0) {
     char s[33], p[65];
     portENTER_CRITICAL(&lock);
@@ -111,15 +113,40 @@ void tick() {
     memset(pass, 0, sizeof pass);
     portEXIT_CRITICAL(&lock);
     joinedMs = millis();
+    joinedNow = true;
   }
-  // Kilka sekund, żeby aplikacja odczytała „połączono”, potem restart: radio wstaje w nowej sieci.
-  if (joinedMs && millis() - joinedMs > 5000) {
+  // Kilka sekund, żeby aplikacja odczytała „połączono”, a radio powiedziało adres, potem restart:
+  // radio wstaje w nowej sieci (DHCP daje mu zwykle ten sam adres, bo MAC się nie zmienia).
+  if (joinedMs && millis() - joinedMs > 8000) {
     Serial.println("Bluetooth: sieć ustawiona, restart");
+    Preferences p;
+    p.begin("radio", false);
+    p.putBool("sayIp", true);  // przy każdym starcie radio raz powie adres, aż ktoś otworzy stronę
+    p.end();
     ESP.restart();
   }
+  return joinedNow;
 }
 
 bool active() { return connected || state == State::Joining || state == State::Joined; }
+
+bool sayAddressPending() {
+  Preferences p;
+  p.begin("radio", true);
+  bool say = p.isKey("sayIp");
+  p.end();
+  return say;
+}
+
+void addressSeen() {
+  Preferences p;
+  p.begin("radio", false);
+  if (p.isKey("sayIp")) {
+    p.remove("sayIp");
+    Serial.println("Adres: strona otwarta, radio przestaje mówić adres przy starcie");
+  }
+  p.end();
+}
 
 }  // namespace bleprov
 
@@ -128,9 +155,11 @@ bool active() { return connected || state == State::Joining || state == State::J
 namespace bleprov {
 void start(const String&) {}
 void release() {}
-void tick() {}
+bool tick() { return false; }
 bool active() { return false; }
 bool available() { return false; }
+bool sayAddressPending() { return false; }
+void addressSeen() {}
 }  // namespace bleprov
 
 #endif

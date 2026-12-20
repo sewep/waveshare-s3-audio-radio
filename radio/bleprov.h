@@ -10,8 +10,12 @@ namespace bleprov {
 
 void start(const String& name);  // po włączeniu hotspotu
 void release();                  // zwykła praca: pamięć Bluetooth wraca do sterty (do restartu)
-void tick();                     // w loop(): zapis sieci i restart po udanym połączeniu
+bool tick();                     // w loop(): zapis sieci i restart po udanym połączeniu; true raz, zaraz po nim
 bool active();                   // ktoś jest połączony przez Bluetooth albo trwa łączenie z siecią
 bool available();                // build ma Bluetooth
+// Po konfiguracji przez Bluetooth radio mówi adres raz przy każdym starcie, aż strona radia zostanie
+// otwarta (jej skrypt woła /api/seen; samo zapytanie o „/”, np. ze skanera sieci, nie wystarcza).
+bool sayAddressPending();
+void addressSeen();
 
 }  // namespace bleprov

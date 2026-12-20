@@ -1502,6 +1502,20 @@ void handleSaveWifi() {
   restartAtMs = millis() + RESTART_DELAY_MS;
 }
 
+// Ostatnia liczba adresu IP cyfra po cyfrze (np. „1, 6, 2” dla x.x.x.162), przy bieżącej głośności:
+// po konfiguracji przez Bluetooth aplikacja nie pokazuje adresu radia, a pierwsze trzy liczby
+// użytkownik zna ze swojej sieci.
+void sayAddress() {
+  static const char* IP_FILE = "/ip.mp3";
+  int last = WiFi.localIP()[3];
+  if (!fsReady || !numbers::writeDigits(last, IP_FILE)) {
+    Serial.println("Adres: brak nagrań cyfr");
+    return;
+  }
+  Serial.printf("Adres: mówię %d\n", last);
+  sendAudio(AudioCmd::PlayFile, IP_FILE, 0);
+}
+
 // Hotspot i klient Wi-Fi działają naraz (WIFI_AP_STA); hotspot przechodzi przy tym na kanał routera,
 // telefon zwykle idzie za nim sam.
 void startJoin(const String& ssid) {
@@ -1823,6 +1837,10 @@ void setupRoutes() {
     });
   } else {
     server.on("/api/status", HTTP_GET, handleStatus);
+    server.on("/api/seen", HTTP_POST, [] {  // strona otwarta w tej sieci: koniec mówienia adresu
+      bleprov::addressSeen();
+      sendOk();
+    });
     server.on("/api/diag", HTTP_GET, handleDiag);
     server.on("/api/levels", HTTP_GET, handleLevels);
     server.on("/api/stations", HTTP_GET, handleStations);
@@ -2218,7 +2236,8 @@ void setup() {
       Serial.printf("Strona: http://%s.local\n", deviceName.c_str());
     }
     setupRoutes();
-    if (resume) play(currentStation);
+    if (bleprov::sayAddressPending()) sayAddress();  // po konfiguracji przez Bluetooth, do otwarcia strony
+    else if (resume) play(currentStation);
   } else {
     startAccessPoint(setupOnce        ? SetupReason::Button
                      : !wifinet::empty() ? SetupReason::ConnectFailed
@@ -2234,7 +2253,7 @@ void loop() {
   if (apMode) dns.processNextRequest();
   checkSetupIdle();
   tickJoin();
-  bleprov::tick();
+  if (bleprov::tick()) sayAddress();  // sieć z aplikacji połączona: adres już teraz, przed restartem
   if (restartAtMs && (int32_t)(millis() - restartAtMs) >= 0) {
     if (apMode) {
       // Pożegnanie z gośćmi hotspotu: telefon od razu wraca do swojej sieci, zamiast przez kilka

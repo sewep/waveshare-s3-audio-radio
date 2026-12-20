@@ -23,6 +23,9 @@ void clipPath(int index, char* buf, size_t len);  // /n/<lang>/<index+1>.mp3
 const char* active();                             // kod aktywnego języka
 const char* embedded();                           // kod języka wkompilowanego (domyślnego)
 bool isPresent(const String& code);               // nagrania języka są już na FFat (bez pobierania)
+// Liczba (0..999) cyfra po cyfrze w jednym pliku MP3 (nagrania 1..9 aktywnego języka i wkompilowane
+// „zero”; bez zera w tym języku — angielskie). Do wypowiedzenia adresu IP. False, gdy nie ma nagrań.
+bool writeDigits(int value, const char* path);
 
 // Pobranie listy języków z wydania (numbers.tsv). waitAudio = radio właśnie milknie (zwalnia TLS).
 bool startCheck(bool waitAudio);

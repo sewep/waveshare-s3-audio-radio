@@ -9,6 +9,7 @@
 
 #include "ota.h"              // REPO_URL, wspólny adres repozytorium
 #include "rtclock.h"
+#include "number_zero.h"      // „zero” do cyfr adresu IP
 #include "station_numbers.h"  // wkompilowany komplet (tylko ta jednostka kompilacji)
 
 String jsonEscape(const String& s);  // radio.ino
@@ -339,6 +340,33 @@ int count() { return activeCount; }
 uint16_t clipMs(int index) { return index >= 0 && index < activeCount ? activeMs[index] : 0; }
 void clipPath(int index, char* buf, size_t len) { snprintf(buf, len, "/n/%s/%d.mp3", activeLang, index + 1); }
 const char* active() { return activeLang; }
+
+bool writeDigits(int value, const char* path) {
+  if (!isReady || value < 0 || value > 999 || count() < 9) return false;
+  const ZeroClip* zero = &NUMBER_ZERO_CLIPS[0];
+  for (const ZeroClip& z : NUMBER_ZERO_CLIPS)
+    if (strcmp(z.lang, activeLang) == 0) zero = &z;
+  File out = FFat.open(path, "w");
+  if (!out) return false;
+  // Nagrania to same ramki MP3 tego samego formatu (bez ID3 i Xing), więc wystarczy je skleić.
+  String digits(value);
+  bool ok = true;
+  for (char c : digits) {
+    if (c == '0') {
+      ok &= out.write(zero->data, zero->len) == zero->len;
+      continue;
+    }
+    char clip[24];
+    clipPath(c - '1', clip, sizeof clip);
+    File in = FFat.open(clip, "r");
+    if (!in) { ok = false; break; }
+    uint8_t buf[512];
+    for (size_t n; (n = in.read(buf, sizeof buf)) > 0;) ok &= out.write(buf, n) == n;
+    in.close();
+  }
+  out.close();
+  return ok;
+}
 const char* embedded() { return STATION_NUMBER_LANG; }
 
 bool isPresent(const String& code) {
