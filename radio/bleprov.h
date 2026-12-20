@@ -14,7 +14,7 @@ bool tick();                     // w loop(): zapis sieci i restart po udanym po
 bool active();                   // ktoś jest połączony przez Bluetooth albo trwa łączenie z siecią
 bool available();                // build ma Bluetooth
 // Po konfiguracji przez Bluetooth radio mówi adres raz przy każdym starcie, aż strona radia zostanie
-// otwarta (jej skrypt woła /api/seen; samo zapytanie o „/”, np. ze skanera sieci, nie wystarcza).
+// otwarta (jej skrypt pyta o /api/wifi?page=1; samo zapytanie o „/”, np. ze skanera sieci, nie wystarcza).
 bool sayAddressPending();
 void addressSeen();
 

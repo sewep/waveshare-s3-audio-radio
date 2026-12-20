@@ -1456,6 +1456,10 @@ void handleScan() {
 }
 
 void handleWifiInfo() {
+  // Strona radia otwarta w jego sieci (jej skrypt dopisuje page=1; samo „/” ze skanera się nie liczy):
+  // po konfiguracji przez Bluetooth radio przestaje mówić adres przy starcie. Nie osobne zapytanie,
+  // bo blokery reklam (np. Brave Shields) potrafią odciąć coś, co wygląda na śledzenie.
+  if (!apMode && server.hasArg("page")) bleprov::addressSeen();
   static const char* REASONS[] = {"none", "failed", "button"};
   String json = String("{\"ap\":") + (apMode ? "true" : "false") + ",\"name\":\"" + deviceName + "\",\"apName\":\"" + hotspotName() +
                 "\",\"apAddr\":\"" + AP_IP.toString() + "\",\"connected\":\"" +
@@ -1850,10 +1854,6 @@ void setupRoutes() {
     });
   } else {
     server.on("/api/status", HTTP_GET, handleStatus);
-    server.on("/api/seen", HTTP_POST, [] {  // strona otwarta w tej sieci: koniec mówienia adresu
-      bleprov::addressSeen();
-      sendOk();
-    });
     server.on("/api/diag", HTTP_GET, handleDiag);
     server.on("/api/levels", HTTP_GET, handleLevels);
     server.on("/api/stations", HTTP_GET, handleStations);
