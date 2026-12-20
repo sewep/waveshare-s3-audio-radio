@@ -1529,7 +1529,12 @@ uint32_t resumeAtMs = 0;
 void tickResume() {
   if (!resumeAtMs || (int32_t)(millis() - resumeAtMs) < 0) return;
   resumeAtMs = 0;
-  if (!playing) play(currentStation);
+  if (playing) return;
+  // Bez zapowiedzi numeru stacji, cokolwiek mówią ustawienia: „1, 6, 2”, a zaraz po nim „1” myli.
+  bool announce = announceEnabled;
+  announceEnabled = false;
+  play(currentStation);
+  announceEnabled = announce;
 }
 
 // Hotspot i klient Wi-Fi działają naraz (WIFI_AP_STA); hotspot przechodzi przy tym na kanał routera,
