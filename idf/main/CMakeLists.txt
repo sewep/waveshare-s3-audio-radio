@@ -6,7 +6,8 @@ idf_component_register(
     SRCS ${sketch_sources} ${ino_cpp}
     INCLUDE_DIRS ${sketch}
     REQUIRES arduino-esp32 ESP32-audioI2S Adafruit_NeoPixel
-             wear_levelling fatfs app_update esp_driver_i2s esp_driver_gpio nvs_flash esp_wifi espcoredump lwip)
+             wear_levelling fatfs app_update esp_driver_i2s esp_driver_gpio nvs_flash esp_wifi espcoredump lwip
+             network_provisioning protocomm bt)
 
 # lwIP calls radio_tcp_inpacket() (radio/linkstats.cpp) for every received TCP segment; the hook
 # is declared in linkstats_hook.h, which only lwIP's own sources need to see.
