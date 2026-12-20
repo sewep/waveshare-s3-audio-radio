@@ -1505,15 +1505,27 @@ void handleSaveWifi() {
 // Ostatnia liczba adresu IP cyfra po cyfrze (np. „1, 6, 2” dla x.x.x.162), przy bieżącej głośności:
 // po konfiguracji przez Bluetooth aplikacja nie pokazuje adresu radia, a pierwsze trzy liczby
 // użytkownik zna ze swojej sieci.
-void sayAddress() {
+// Zwraca długość nagrania w ms (0 = nic nie mówi).
+uint32_t sayAddress() {
   static const char* IP_FILE = "/ip.mp3";
   int last = WiFi.localIP()[3];
-  if (!fsReady || !numbers::writeDigits(last, IP_FILE)) {
+  uint32_t ms = fsReady ? numbers::writeDigits(last, IP_FILE) : 0;
+  if (!ms) {
     Serial.println("Adres: brak nagrań cyfr");
-    return;
+    return 0;
   }
   Serial.printf("Adres: mówię %d\n", last);
   sendAudio(AudioCmd::PlayFile, IP_FILE, 0);
+  return ms;
+}
+
+// Wznowienie grania po wypowiedzeniu adresu przy starcie (0 = nic).
+uint32_t resumeAtMs = 0;
+
+void tickResume() {
+  if (!resumeAtMs || (int32_t)(millis() - resumeAtMs) < 0) return;
+  resumeAtMs = 0;
+  if (!playing) play(currentStation);
 }
 
 // Hotspot i klient Wi-Fi działają naraz (WIFI_AP_STA); hotspot przechodzi przy tym na kanał routera,
@@ -1780,6 +1792,7 @@ void setupRoutes() {
       server.send(302, "text/plain", "");
       return;
     }
+    server.sendHeader("Cache-Control", "no-cache");  // po aktualizacji firmware'u skrypt strony może być inny
     server.send_P(200, "text/html; charset=utf-8", INDEX_HTML);
   });
   // Słowniki tłumaczeń strony (też w trybie konfiguracji, bo strona jest ta sama).
@@ -2236,7 +2249,9 @@ void setup() {
       Serial.printf("Strona: http://%s.local\n", deviceName.c_str());
     }
     setupRoutes();
-    if (bleprov::sayAddressPending()) sayAddress();  // po konfiguracji przez Bluetooth, do otwarcia strony
+    // Po konfiguracji przez Bluetooth, do otwarcia strony: adres, a po nim (jeśli grało) stacja.
+    uint32_t sayMs = bleprov::sayAddressPending() ? sayAddress() : 0;
+    if (resume && sayMs) resumeAtMs = millis() + sayMs + 500;
     else if (resume) play(currentStation);
   } else {
     startAccessPoint(setupOnce        ? SetupReason::Button
@@ -2253,6 +2268,7 @@ void loop() {
   if (apMode) dns.processNextRequest();
   checkSetupIdle();
   tickJoin();
+  tickResume();
   if (bleprov::tick()) sayAddress();  // sieć z aplikacji połączona: adres już teraz, przed restartem
   if (restartAtMs && (int32_t)(millis() - restartAtMs) >= 0) {
     if (apMode) {

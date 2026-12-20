@@ -341,19 +341,25 @@ uint16_t clipMs(int index) { return index >= 0 && index < activeCount ? activeMs
 void clipPath(int index, char* buf, size_t len) { snprintf(buf, len, "/n/%s/%d.mp3", activeLang, index + 1); }
 const char* active() { return activeLang; }
 
-bool writeDigits(int value, const char* path) {
-  if (!isReady || value < 0 || value > 999 || count() < 9) return false;
+uint32_t writeDigits(int value, const char* path) {
+  if (!isReady || value < 0 || value > 999 || count() < 9) return 0;
   const ZeroClip* zero = &NUMBER_ZERO_CLIPS[0];
   for (const ZeroClip& z : NUMBER_ZERO_CLIPS)
     if (strcmp(z.lang, activeLang) == 0) zero = &z;
   File out = FFat.open(path, "w");
-  if (!out) return false;
+  if (!out) return 0;
   // Nagrania to same ramki MP3 tego samego formatu (bez ID3 i Xing), więc wystarczy je skleić.
   String digits(value);
   bool ok = true;
+  uint32_t ms = 0;
   for (char c : digits) {
     if (c == '0') {
       ok &= out.write(zero->data, zero->len) == zero->len;
+      // „zero” nie ma zapisanej długości: z rozmiaru, w proporcji do nagrania „jeden”
+      char one[24];
+      clipPath(0, one, sizeof one);
+      File f = FFat.open(one, "r");
+      if (f && f.size()) ms += (uint32_t)zero->len * clipMs(0) / f.size();
       continue;
     }
     char clip[24];
@@ -363,9 +369,10 @@ bool writeDigits(int value, const char* path) {
     uint8_t buf[512];
     for (size_t n; (n = in.read(buf, sizeof buf)) > 0;) ok &= out.write(buf, n) == n;
     in.close();
+    ms += clipMs(c - '1');
   }
   out.close();
-  return ok;
+  return ok ? ms : 0;
 }
 const char* embedded() { return STATION_NUMBER_LANG; }
 
