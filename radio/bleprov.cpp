@@ -11,6 +11,10 @@
 
 #include "wifinet.h"
 
+// Rdzeń Arduino przy starcie oddaje do sterty pamięć Bluetooth, jeśli żadna jego biblioteka BLE nie
+// jest używana (bleInUse() = false), a kontroler pisałby potem po stercie. Pamięć oddaje release().
+extern "C" bool bleInUse(void) { return true; }
+
 namespace bleprov {
 namespace {
 
