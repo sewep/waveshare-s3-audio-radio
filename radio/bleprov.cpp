@@ -92,6 +92,9 @@ void start(const String& name) {
     network_prov_mgr_deinit();
     return;
   }
+  // Menedżer przy starcie przełącza Wi-Fi w sam tryb STA, co wyłącza hotspot: przywracamy AP+STA
+  // (konfiguracja hotspotu zostaje w sterowniku, więc wraca z tą samą nazwą i adresem).
+  esp_wifi_set_mode(WIFI_MODE_APSTA);
   state = State::Waiting;
   Serial.printf("Bluetooth: konfiguracja Wi-Fi jako \"%s\" (aplikacja ESP BLE Provisioning)\n", service.c_str());
 }
