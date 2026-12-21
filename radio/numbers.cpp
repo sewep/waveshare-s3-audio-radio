@@ -9,7 +9,6 @@
 
 #include "ota.h"              // REPO_URL, wspólny adres repozytorium
 #include "rtclock.h"
-#include "number_zero.h"      // „zero” do cyfr adresu IP
 #include "station_numbers.h"  // wkompilowany komplet (tylko ta jednostka kompilacji)
 
 String jsonEscape(const String& s);  // radio.ino
@@ -341,11 +340,34 @@ uint16_t clipMs(int index) { return index >= 0 && index < activeCount ? activeMs
 void clipPath(int index, char* buf, size_t len) { snprintf(buf, len, "/n/%s/%d.mp3", activeLang, index + 1); }
 const char* active() { return activeLang; }
 
+// „Zero” nie ma wśród nagrań numerów stacji. Pliki radio/clips/zero-<lang>.mp3 wkleja do programu
+// build ESP-IDF (EMBED_FILES w idf/main/CMakeLists.txt); build arduino-cli ich nie ma, ale też nie mówi
+// adresu (tylko konfiguracja przez Bluetooth, której tam nie ma).
+struct ZeroClip {
+  const char* lang;
+  const uint8_t* data;
+  size_t len;
+};
+
+#ifdef RADIO_IDF_BUILD
+extern const uint8_t zero_en_start[] asm("_binary_zero_en_mp3_start");
+extern const uint8_t zero_en_end[] asm("_binary_zero_en_mp3_end");
+extern const uint8_t zero_pl_start[] asm("_binary_zero_pl_mp3_start");
+extern const uint8_t zero_pl_end[] asm("_binary_zero_pl_mp3_end");
+const ZeroClip ZERO_CLIPS[] = {{"en", zero_en_start, (size_t)(zero_en_end - zero_en_start)},
+                               {"pl", zero_pl_start, (size_t)(zero_pl_end - zero_pl_start)}};
+#endif
+
 uint32_t writeDigits(int value, const char* path) {
   if (!isReady || value < 0 || value > 999 || count() < 9) return 0;
-  const ZeroClip* zero = &NUMBER_ZERO_CLIPS[0];
-  for (const ZeroClip& z : NUMBER_ZERO_CLIPS)
+#ifdef RADIO_IDF_BUILD
+  const ZeroClip* zero = &ZERO_CLIPS[0];  // bez zera w tym języku — angielskie
+  for (const ZeroClip& z : ZERO_CLIPS)
     if (strcmp(z.lang, activeLang) == 0) zero = &z;
+#else
+  if (String(value).indexOf('0') >= 0) return 0;
+  const ZeroClip* zero = nullptr;
+#endif
   File out = FFat.open(path, "w");
   if (!out) return 0;
   // Nagrania to same ramki MP3 tego samego formatu (bez ID3 i Xing), więc wystarczy je skleić.

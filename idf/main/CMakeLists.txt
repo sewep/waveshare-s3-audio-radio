@@ -5,6 +5,7 @@ set(ino_cpp ${CMAKE_CURRENT_BINARY_DIR}/radio.ino.cpp)
 idf_component_register(
     SRCS ${sketch_sources} ${ino_cpp}
     INCLUDE_DIRS ${sketch}
+    EMBED_FILES ${sketch}/clips/zero-en.mp3 ${sketch}/clips/zero-pl.mp3
     REQUIRES arduino-esp32 ESP32-audioI2S Adafruit_NeoPixel
              wear_levelling fatfs app_update esp_driver_i2s esp_driver_gpio nvs_flash esp_wifi espcoredump lwip
              network_provisioning protocomm bt)
