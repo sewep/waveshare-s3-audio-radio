@@ -20,7 +20,7 @@ extern "C" bool bleInUse(void) { return true; }
 namespace bleprov {
 namespace {
 
-constexpr uint8_t SAY_ADDRESS_STARTS = 3;  // najwyżej tyle startów z adresem po konfiguracji
+constexpr uint8_t SAY_ADDRESS_STARTS = 2;  // najwyżej tyle startów z adresem po konfiguracji
 
 enum class State : uint8_t { Off, Waiting, Joining, Joined, Failed };
 volatile State state = State::Off;
