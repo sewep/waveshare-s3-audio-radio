@@ -81,6 +81,10 @@ jobs:
       - name: Tłumaczenia
         run: python3 tools/i18n.py
 
+      # Strona, słowniki i strefy idą do programu spakowane (radio/web_gz.h) i muszą odpowiadać źródłom.
+      - name: Spakowane teksty strony
+        run: python3 tools/gen_web_gz.py --check
+
       # Obraz Espressifa z ESP-IDF, ten sam co w idf-build.yml. Wersję program dostaje przez
       # RADIO_VERSION (idf/main/CMakeLists.txt), bez dopisku "+idf". Pełny obraz składa esptool
       # z plików i adresów budowania (flash_args): bootloader 0x0, tablica partycji 0x8000,
