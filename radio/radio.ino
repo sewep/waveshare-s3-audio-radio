@@ -2255,7 +2255,7 @@ void setup() {
     }
     setupRoutes();
     // Po konfiguracji przez Bluetooth, do otwarcia strony: adres, a po nim (jeśli grało) stacja.
-    uint32_t sayMs = bleprov::sayAddressPending() ? sayAddress() : 0;
+    uint32_t sayMs = bleprov::takeSayAddress() ? sayAddress() : 0;
     if (resume && sayMs) resumeAtMs = millis() + sayMs + 500;
     else if (resume) play(currentStation);
   } else {

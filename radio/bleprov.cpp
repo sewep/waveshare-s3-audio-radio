@@ -20,6 +20,8 @@ extern "C" bool bleInUse(void) { return true; }
 namespace bleprov {
 namespace {
 
+constexpr uint8_t SAY_ADDRESS_STARTS = 3;  // najwyżej tyle startów z adresem po konfiguracji
+
 enum class State : uint8_t { Off, Waiting, Joining, Joined, Failed };
 volatile State state = State::Off;
 volatile bool connected = false;  // telefon połączony przez Bluetooth
@@ -121,7 +123,7 @@ bool tick() {
     Serial.println("Bluetooth: sieć ustawiona, restart");
     Preferences p;
     p.begin("radio", false);
-    p.putBool("sayIp", true);  // przy każdym starcie radio raz powie adres, aż ktoś otworzy stronę
+    p.putUChar("sayIp", SAY_ADDRESS_STARTS);  // przy następnych startach adres, aż ktoś otworzy stronę
     p.end();
     ESP.restart();
   }
@@ -130,12 +132,14 @@ bool tick() {
 
 bool active() { return connected || state == State::Joining || state == State::Joined; }
 
-bool sayAddressPending() {
+bool takeSayAddress() {
   Preferences p;
-  p.begin("radio", true);
-  bool say = p.isKey("sayIp");
+  p.begin("radio", false);
+  uint8_t left = p.isKey("sayIp") ? p.getUChar("sayIp", 0) : 0;
+  if (left > 1) p.putUChar("sayIp", left - 1);
+  else if (p.isKey("sayIp")) p.remove("sayIp");
   p.end();
-  return say;
+  return left > 0;
 }
 
 void addressSeen() {
@@ -158,7 +162,7 @@ void release() {}
 bool tick() { return false; }
 bool active() { return false; }
 bool available() { return false; }
-bool sayAddressPending() { return false; }
+bool takeSayAddress() { return false; }
 void addressSeen() {}
 }  // namespace bleprov
 
