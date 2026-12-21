@@ -15,6 +15,10 @@ idf_component_get_property(lwip lwip COMPONENT_LIB)
 target_compile_definitions(${lwip} PRIVATE "ESP_IDF_LWIP_HOOK_FILENAME=\"linkstats_hook.h\"")
 target_include_directories(${lwip} PRIVATE ${CMAKE_CURRENT_LIST_DIR})
 
+# Every esp_wifi_set_storage() call goes through radio/bleprov.cpp, which keeps the driver's copy of
+# the network in RAM (the provisioning manager switches it to flash by itself).
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=esp_wifi_set_storage")
+
 # arduino-cli turns the .ino into C++ by adding the Arduino include and function prototypes;
 # tools/ino2cpp.py does the same here.
 add_custom_command(

@@ -1,5 +1,14 @@
 #include "bleprov.h"
 
+#ifdef RADIO_IDF_BUILD
+#include <esp_wifi.h>
+// Sterownik Wi-Fi nie zapisuje sieci we flashu (NVS nvs.net80211): radio trzyma je na własnej liście.
+// Menedżer konfiguracji przez Bluetooth sam włącza ten zapis (WIFI_STORAGE_FLASH) przed połączeniem,
+// więc każde wywołanie esp_wifi_set_storage() trafia tu (linker --wrap, idf/main/CMakeLists.txt).
+extern "C" esp_err_t __real_esp_wifi_set_storage(wifi_storage_t storage);
+extern "C" esp_err_t __wrap_esp_wifi_set_storage(wifi_storage_t) { return __real_esp_wifi_set_storage(WIFI_STORAGE_RAM); }
+#endif
+
 #if defined(RADIO_IDF_BUILD) && defined(CONFIG_BT_NIMBLE_ENABLED) && defined(CONFIG_NETWORK_PROV_NETWORK_TYPE_WIFI)
 
 #include <WiFi.h>
