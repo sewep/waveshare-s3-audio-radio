@@ -149,6 +149,17 @@ CONFIG_BT_NIMBLE_MAX_CONNECTIONS=1
 # CONFIG_BT_NIMBLE_ROLE_OBSERVER is not set
 # CONFIG_BT_NIMBLE_50_FEATURE_SUPPORT is not set
 CONFIG_ESP_PROTOCOMM_SUPPORT_SECURITY_VERSION_1=y
+# Not needed by provisioning: security 2 (SRP6a), the GATT client, the stack's log messages and
+# error names (the log text alone was 41 KB of the image)
+# CONFIG_ESP_PROTOCOMM_SUPPORT_SECURITY_VERSION_2 is not set
+# CONFIG_BT_NIMBLE_GATT_CLIENT is not set
+CONFIG_BT_NIMBLE_LOG_LEVEL_NONE=y
+# CONFIG_BT_NIMBLE_PRINT_ERR_NAME is not set
+# The controller only advertises and accepts one connection: no central role, scanning or test mode
+# CONFIG_BT_CTRL_BLE_MASTER is not set
+# CONFIG_BT_CTRL_BLE_SCAN is not set
+# CONFIG_BT_CTRL_DTM_ENABLE is not set
+# CONFIG_BT_CTRL_BLE_TEST is not set
 CONFIG_BT_CTRL_RUN_IN_FLASH_ONLY=y
 # The sketch's loop() with the web server runs on core 0, with Wi-Fi and the update checks; core 1
 # is left to the sound (the library's decoder is moved there by the sketch, see RADIO_IDF_BUILD)
