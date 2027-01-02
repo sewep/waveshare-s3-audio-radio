@@ -33,6 +33,8 @@ constexpr uint32_t HIDDEN_TIMEOUT_MS = 10000;
 constexpr uint32_t SCAN_MS_PER_CHANNEL = 120;
 constexpr int AVG_SAMPLES = 30;  // co 1 s
 constexpr uint32_t REJOIN_EVERY_MS = 15000;  // bez sieci: ponowne łączenie co tyle
+constexpr uint32_t REJOIN_SCAN_AFTER_MS = 120000;  // ...a po tym czasie także skanowanie za innym punktem
+constexpr uint32_t REJOIN_SCAN_EVERY_MS = 60000;
 
 std::vector<Network> nets;
 struct Seen {
@@ -50,7 +52,8 @@ int samples[AVG_SAMPLES];
 int sampleCount = 0, sampleNext = 0;
 uint32_t lastSampleMs = 0, lastRoamMs = 0;
 bool roamScanning = false;
-uint32_t downSinceMs = 0, lastRejoinMs = 0;
+uint32_t downSinceMs = 0, lastRejoinMs = 0, lastDownScanMs = 0;
+bool downScanning = false;
 
 bool validText(const String& s) { return s.indexOf('\t') < 0 && s.indexOf('\n') < 0; }
 
@@ -505,6 +508,55 @@ bool tick(bool playing, bool trouble) {
       downSinceMs = now ? now : 1;
       lastRejoinMs = now;
     }
+    // WiFi.reconnect() próbuje tylko punktu z ostatniego WiFi.begin(), a szybkie łączenie przy
+    // starcie przypina jego BSSID. Gdy ten punkt nie wraca (nowy router, martwy węzeł mesh), po
+    // 2 min radio co minutę skanuje: znana sieć albo inny punkt tej samej w zasięgu = zapis na górze
+    // listy i restart (łączy się z nim od razu). Sam przypięty punkt w zasięgu albo nic = dalej czeka.
+    if (downScanning) {
+      int n = WiFi.scanComplete();
+      if (n == WIFI_SCAN_RUNNING) return false;
+      downScanning = false;
+      if (n > 0) {
+        noteScan();
+        std::vector<Candidate> list = candidates(n);
+        if (!list.empty() && list[0].rssi != 0) {
+          const Candidate& c = list[0];
+          Network& net = nets[c.index];
+          bool samePoint = net.ssid == connected && !memcmp(net.bssid, c.bssid, 6);
+          if (!samePoint) {
+            String down = String((now - downSinceMs) / 1000);
+            String reason = net.ssid == connected ? "another access point of " + net.ssid + ": " + dbm(c.rssi) + ", no link for " + down + " s"
+                                                  : net.ssid + " instead of " + connected + ": " + dbm(c.rssi) + ", no link for " + down + " s";
+            Serial.printf("Wi-Fi: przechodzę na %s\n", reason.c_str());
+            memcpy(net.bssid, c.bssid, 6);
+            net.channel = c.channel;
+            moveToFront(c.index);
+            save();
+            Preferences p;
+            p.begin("wifi", false);
+            p.putString("roam", reason);
+            p.end();
+            WiFi.scanDelete();
+            return true;
+          }
+        }
+      }
+      WiFi.scanDelete();
+      Serial.println("Wi-Fi: w zasięgu brak innego znanego punktu");
+      lastRejoinMs = now - REJOIN_EVERY_MS;  // od razu ponowne łączenie
+    }
+    if (now - downSinceMs >= REJOIN_SCAN_AFTER_MS && now - lastDownScanMs >= REJOIN_SCAN_EVERY_MS &&
+        WiFi.scanComplete() != WIFI_SCAN_RUNNING) {
+      lastDownScanMs = now;
+      Serial.printf("Wi-Fi: bez sieci od %lu s, szukam innych znanych punktów\n", (unsigned long)((now - downSinceMs) / 1000));
+      // Sterownik w trakcie łączenia odrzuca skanowanie, więc najpierw przerwij próbę.
+      WiFi.disconnect();
+      if (WiFi.scanNetworks(true, false, false, SCAN_MS_PER_CHANNEL) == WIFI_SCAN_RUNNING) {
+        downScanning = true;
+        return false;
+      }
+      Serial.println("Wi-Fi: skanowanie się nie udało");
+    }
     if (now - lastRejoinMs >= REJOIN_EVERY_MS) {
       lastRejoinMs = now;
       Serial.printf("Wi-Fi: bez sieci od %lu s, łączę ponownie\n", (unsigned long)((now - downSinceMs) / 1000));
@@ -513,6 +565,11 @@ bool tick(bool playing, bool trouble) {
     return false;
   }
   if (downSinceMs) {
+    if (downScanning) {
+      WiFi.scanDelete();
+      downScanning = false;
+    }
+    lastDownScanMs = 0;
     Serial.printf("Wi-Fi: sieć wróciła po %lu s\n", (unsigned long)((now - downSinceMs) / 1000));
     downSinceMs = 0;
   }
