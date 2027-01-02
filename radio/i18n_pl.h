@@ -245,5 +245,6 @@ static const char I18N_PL[] PROGMEM = R"JSON({
 ["^Updated from (\\S+) to (\\S+)\\.$","Zaktualizowano z $1 do $2."],["^Changed version from (\\S+) to (\\S+)\\.$","Zmieniono wersję z $1 na $2."],
 ["^last used, weak signal ","ostatnio używana, słaby sygnał "],["^last used, ","ostatnio używana, "],["^newly saved, ","nowo zapisana, "],
 [" instead of "," zamiast "],[": (\\d+) dB stronger$",": o $1 dB mocniejsza"],[" vs average "," wobec średnio "],[" vs "," wobec "],
-["^unknown zone: ","nieznana strefa: "],[" out of range\\)"," poza zasięgiem)"],["; very weak signal$","; bardzo słaby sygnał"],[", stream was dropping$",", strumień się rwał"]]
+["^unknown zone: ","nieznana strefa: "],[" out of range\\)"," poza zasięgiem)"],["; very weak signal$","; bardzo słaby sygnał"],[", stream was dropping$",", strumień się rwał"],
+["^another access point of ","inny punkt dostępowy sieci "],[", no link for (\\d+) s$",", bez sieci od $1 s"]]
 })JSON";

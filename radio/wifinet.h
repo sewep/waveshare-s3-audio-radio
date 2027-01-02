@@ -59,7 +59,8 @@ String lastFailed();   // sieć w zasięgu, z którą nie udało się połączy�
 uint32_t connectMs();  // czas łączenia przy starcie
 
 // Wołaj w loop(). playing/trouble: radio gra / strumień ma kłopoty (przerwy, ponowne łączenie).
-// Zwraca true, gdy radio ma się zrestartować, żeby przejść na lepszą sieć.
+// Zwraca true, gdy radio ma się zrestartować, żeby przejść na lepszą sieć (także gdy bez sieci
+// w zasięgu jest inny znany punkt niż ten, z którym radio było połączone).
 bool tick(bool playing, bool trouble);
 
 // Ostatnio widziana siła sygnału zapamiętanych sieci (ze skanowania przy starcie albo ze strony).
