@@ -149,6 +149,7 @@ static const Station DEFAULT_STATIONS[] = {
     {"Times Radio", "https://timesradio.wireless.radio/stream"},
     // Muzyka z Kalifornii (sprawdzone na radiu 2026-12-09: AAC 48 kb/s przez StreamTheWorld).
     {"Highway 1", "https://playerservices.streamtheworld.com/api/livestream-redirect/KOITHD2AAC.aac"},
+    {"Radio Paradise", "https://stream.radioparadise.com/aac-128"},
 };
 
 Audio audio;
